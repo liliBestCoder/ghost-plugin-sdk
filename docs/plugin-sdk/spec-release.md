@@ -235,15 +235,15 @@ python tools/plugin/gpkg.py verify --dist dist/ --pubkey %USERPROFILE%\.ghost-pl
 gh release create v1.0.0 dist/* --repo <owner>/<name>
 ```
 
-SDK 附一份 GitHub Actions 模板 [`examples/plugin-template/.github/workflows/release.yml`](../../examples/plugin-template/.github/workflows/release.yml)：`git tag v1.0.0 && git push origin v1.0.0` 即跑完上面全部步骤——tag 守门（`v<manifest 的 version>`）、按固定的 `SDK_REF` 取工具、私钥（repo secret `GHOST_DEV_KEY_PEM`）只在签名那一步写进 `$RUNNER_TEMP` 并随即删除、用提交的 `dev-public.b64` 复核、上传三个资产。逐条命令见 [`publish-walkthrough.md`](publish-walkthrough.md)。
+手动 pack → sign → verify → Release 的可执行命令见 [发布走查](publish-walkthrough.md)。自行添加 Actions 时，将工具固定到经验证的公开 SDK Commit，私钥仅在工作区外短暂写入。
 
-注册表一侧对应的是 [`examples/registry-template/.github/workflows/publish.yml`](https://github.com/liliBestCoder/ghost-plugin-registry/blob/main/.github/workflows/publish.yml)：推到 `main` 的 `registry.json` + `.sig` 先过 `gpkg.py check-registry`（§2.2 的客户端解析规则）、再过 `gpkg.py verify-sig`（根**公钥**、原始字节），新 `seq` 必须严格大于已发布的最大 `seq-<N>`，然后发 Release `seq-<N>`（latest）。**它不持有任何 secret、从不签名**——根私钥离线，每一版注册表都在离线机器上签（维护者清单 `maintainer.md`，私有，不在本仓库）。
+注册表一侧对应的是 `examples/registry-template/.github/workflows/publish.yml`（客户端内部实现参考）：推到 `main` 的 `registry.json` + `.sig` 先过 `gpkg.py check-registry`（§2.2 的客户端解析规则）、再过 `gpkg.py verify-sig`（根**公钥**、原始字节），新 `seq` 必须严格大于已发布的最大 `seq-<N>`，然后发 Release `seq-<N>`（latest）。**它不持有任何 secret、从不签名**——根私钥离线，每一版注册表都在离线机器上签（维护者清单 `maintainer.md`（客户端内部实现参考））。
 
 不想装 Python `cryptography` 时，签名这一步可以换成 `pwsh -NoProfile -File tools/plugin/sign.ps1 -Key %USERPROFILE%\.ghost-plugin-keys\dev\dev-private.pem -File dist/ghost-plugin.json`（PowerShell 7 / .NET，一次一个文件，产物与 `gpkg.py sign` 同形：原始字节、64 字节 `r‖s` 的 base64 加一个 `\n`；`-PublicKey` 打印 `X‖Y` 公钥；不带 `-Force` 不覆盖已有 `.sig`）。用法与保证见 [`README.md`](README.md)「不装 Python 也能签」。
 
-`pack` 只需要标准库；`keygen` / `sign` / `verify` 需要 Python `cryptography`（没有就提示并以 2 退出）。`pack` 写出的 `.gpkg` 是 **store 方法、规范布局、无归档注释**（宿主只认这个形状，见 `spec-limits.md` §2），并在写盘前用宿主的规则检查一遍自己的产物；源目录里的链接、`*.pem` / `*.key` 以及内容含 `PRIVATE KEY` 的文件一律拒打（`.git` / `.hg` / `.svn` 跳过）。
+`pack` 只需要标准库；`keygen` / `sign` / `verify` 需要 Python `cryptography`（没有就提示并以 2 退出）。`pack` 写出的 `.gpkg` 是 **store 方法、规范布局、无归档注释**（宿主只认这个形状，见 `spec-limits.md` §2），并在写盘前用宿主的规则检查一遍自己的产物；源目录里的链接和 `*.key` 一律拒打。其余文件做 `PRIVATE KEY` 内容检查，可执行文件和动态库除外。`.git`、`.hg` 和 `.svn` 会跳过。
 
-**上架**：向官方仓库 `ghost-plugin-registry` 提 issue，附 `id`、`repo`、`dev-public.b64`。官方审过后把条目加进注册表并用根钥重签。**此后每次发版不再需要官方介入** —— 这正是三层链存在的理由。
+**上架**：统一在官方开发者 QQ 群 945138408 提交审核；见 [发布走查](publish-walkthrough.md) §6。开发者签名发布描述，官方审核并根签名登记开发者公钥的注册表。
 
 ## 6. 密钥丢了怎么办
 

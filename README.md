@@ -2,105 +2,64 @@
 
 [中文](#中文) · [English](#english)
 
----
-
 ## 中文
 
-这是 Ghost Proxifier 插件中心的公开 SDK：打包、签名、校验插件的工具，以及插件开发规范。
+与 Ghost Proxifier 1.3.0 客户端同步的公开插件 SDK，包含打包/签名工具、协议规范和可直接复制的最小模板。
 
-- **工具**：[`tools/plugin/gpkg.py`](tools/plugin/gpkg.py)（Python，打包 / 签名 / 校验）与 [`tools/plugin/sign.ps1`](tools/plugin/sign.ps1)（PowerShell 7，不装 Python 也能签一个文件）。
-- **规范**：[`docs/plugin-sdk/`](docs/plugin-sdk/README.md)，从 [`README.md`](docs/plugin-sdk/README.md) 读起；逐条命令的走查在 [`publish-walkthrough.md`](docs/plugin-sdk/publish-walkthrough.md)。
-- **参考插件**：[`liliBestCoder/ghost-plugin-showcase`](https://github.com/liliBestCoder/ghost-plugin-showcase) —— v1 插件能做的每一件事各演示一遍，写插件从它抄起。
-- **官方注册表**：[`liliBestCoder/ghost-plugin-registry`](https://github.com/liliBestCoder/ghost-plugin-registry) —— 申请上架在那里提 issue。
+### 先跑通一个插件
 
-插件与注册表仓库的发版工作流按 `SDK_REPO: liliBestCoder/ghost-plugin-sdk` + `SDK_REF: <本仓库一次提交的 40 位 sha>` 取 `tools/plugin/`：替你签发布的工具不该在你不知情时变化，所以钉提交而不是分支。
+在 Windows 上安装 Python 3.9+ 和 Git，然后在同一个工作目录依次运行：
 
-> ⚠️ **规范描述的是 Ghost Proxifier 客户端，而客户端在一个私有仓库里。** 文档里出现的 `src/...`、`examples/...`、`docs/architecture/...`、`.agents/...`、`bin/...`、CTest 测试名、`tools/license/...` 以及 `maintainer.md`，都是指向那个私有仓库的**引用**，不是本仓库里的文件；指向它们的相对链接在这里打不开。规则本身以本仓库的文档为准，工具在两边的行为相同。
-
-### 工具命令
-
-```bash
-# 开发者：一次性生成钥匙对（放在仓库之外；dev-private.pem 永不提交）
-python tools/plugin/gpkg.py keygen --out ~/ghost-keys/
-
-# 开发者：打包、签名、自检
-python tools/plugin/gpkg.py pack   --src ./my-plugin --out ./dist/ [--min-app-version 1.2.0]   # --out 必须在 --src 之外
-python tools/plugin/gpkg.py sign   --key ~/ghost-keys/dev-private.pem --dist ./dist/
-python tools/plugin/gpkg.py verify --dist ./dist/ --pubkey dev-public.b64
-
-# 注册表维护者：发布前的两道检查（只需要根公钥）
-python tools/plugin/gpkg.py check-registry --file registry.json [--strict]
-python tools/plugin/gpkg.py verify-sig --pubkey root-public.b64 --file registry.json [--sig registry.json.sig]
-
-# 不装 Python：用 PowerShell 7 签一个文件（原始字节，产物与 gpkg.py sign 同形）
-pwsh -NoProfile -File tools/plugin/sign.ps1 -Key <private.pem> -File <path> [-Out <path.sig>] [-Force]
-pwsh -NoProfile -File tools/plugin/sign.ps1 -Key <private.pem> -PublicKey    # 打印 X‖Y 公钥的 base64
+```powershell
+git clone https://github.com/liliBestCoder/ghost-plugin-sdk.git
+python ghost-plugin-sdk/tools/create_plugin.py my-plugin --id io.github.yourname.my-plugin --name "My plugin"
+python ghost-plugin-sdk/tools/plugin/gpkg.py pack --src my-plugin --out dist --min-app-version 1.3.0
 ```
 
-- `pack` 与 `check-registry` 只需要 Python 标准库；`keygen` / `sign` / `verify` / `verify-sig` 需要 `pip install cryptography`（Python ≥ 3.9）。
-- 声明了 `upstream.connect` 的插件：`pack` 要求 `--min-app-version 1.2.1` 或更高（否则 `min_app_version_too_low`），且入口必须是 `.exe`、`runtime.kind` 为 `none`（否则 `entry_kind_unsupported`）。这两条是工具检查，见 [`spec-errors.md`](docs/plugin-sdk/spec-errors.md) 末段。
-- 退出码：`0` 通过；`1` 检查失败，输出 `error: <原因码>: <原因>`，原因码见 [`spec-errors.md`](docs/plugin-sdk/spec-errors.md)；`2` 用法错误或缺 `cryptography`。
-- **这些工具是便利，不是闸门**：每条规则都是客户端 C++ 实现的 Python 镜像，让你在自己机器上先发现问题。两边不一致时，以客户端为准。
+在 Ghost 中进入 **设置 → 插件设置 → 插件开发者模式**，然后到 **插件中心 → 已安装插件 → 从本地安装**，选择 `dist/io.github.yourname.my-plugin-0.1.0.gpkg` 并启用。模板没有界面，也不申请权限：卡片显示运行中即表示握手成功，停用后应正常停止。
 
-### 规范目录
+- [完整上手、调试与发布步骤](docs/plugin-sdk/publish-walkthrough.md)
+- [最小模板](examples/plugin-template/)：握手、独立运行、Windows 停止事件。
+- [API 示例 Flow Guard](examples/flow-guard/)：统计、日志、通知；外部插件统计只覆盖自身有权访问的资源。
+- [开发者指南](docs/plugin-sdk/developer-guide.md) / [协议索引](docs/plugin-sdk/README.md)
+- [官网插件文档](https://ghostproxifier.com/docs-plugin-sdk.html) / [客户端快速上手](https://ghostproxifier.com/docs-quickstart.html)
 
-| 文档 | 内容 |
-|---|---|
-| [`README.md`](docs/plugin-sdk/README.md) | 一分钟版本、从零到上架、能拿到什么、会咬人的坑 |
-| [`publish-walkthrough.md`](docs/plugin-sdk/publish-walkthrough.md) | 从建仓库到用户装上的逐条命令 |
-| [`spec-manifest.md`](docs/plugin-sdk/spec-manifest.md) | `manifest.json` |
-| [`spec-host-protocol.md`](docs/plugin-sdk/spec-host-protocol.md) | 与宿主的握手协议 |
-| [`spec-plugin-api.md`](docs/plugin-sdk/spec-plugin-api.md) | 插件 token 与七个权限（第七个 `upstream.connect`：经用户的上游节点建连接，见 §10） |
-| [`spec-release.md`](docs/plugin-sdk/spec-release.md) | 签名、Release 资产、上架与换钥 |
-| [`spec-license.md`](docs/plugin-sdk/spec-license.md) | 付费插件的许可 |
-| [`spec-store-bridge.md`](docs/plugin-sdk/spec-store-bridge.md) | 商店页协议 `ghost-store/1` |
-| [`spec-errors.md`](docs/plugin-sdk/spec-errors.md) | 全部原因码 |
-| [`spec-limits.md`](docs/plugin-sdk/spec-limits.md) | 全部上限、超时与语法 |
+### 版本与工具
+
+工具和协议规范从客户端工程导出，同步记录见 [SYNC.md](SYNC.md)。本公开仓库不包含客户端源代码。
+
+- `pack` 和 `check-registry` 只依赖 Python 标准库。
+- `keygen`、`sign`、`verify` 和 `verify-sig` 需要 `python -m pip install cryptography`。
+- 兼容权限（例如 `stats.read`、`log.write`）继续支持；`upstream.connect` 要求客户端 1.2.1+。
+- 标准权限 `ghost.target.v1`、`ghost.upstream.v1`、`ghost.egress.v1`、`ghost.stats.v1`、`ghost.events.v1`、`ghost.ui.v1`、`ghost.log.v1` 及兼容组 `ghost.api.v1` / `ghost.egress` 要求 1.2.2+。
+- `ghost.target.borrow.v1`、`ghost.secret_env.v1` 要求 1.3.0+。
+- 打包时明确传入 `--min-app-version`；提高版本号不会自动获得用户未授予的权限。
+- `upstream.connect` 仅供原生 `.exe` / `runtime.kind: "none"` 使用。
+
+### 上架与反馈
+
+本地开发者模式安装不需要签名。正式发布使用开发者自己的 ECDSA P-256 / SHA-256 密钥签名发布描述；经审核后，官方对登记开发者公钥的注册表作根签名。两层签名的作用不同。
+
+**申请上架统一通过官方开发者 QQ 群 945138408**，提交 `.gpkg`、源码仓库与 Commit、开发者公钥、元数据和权限说明。GitHub issue 用于报告工具或文档问题，不替代上架审核。
+
+私钥保存在插件目录之外，永不提交，也不要在群里发送私钥或实际用户凭据。
 
 ### 许可
 
-尚未选定许可证；保留所有权利。如需使用，请联系维护者。
-
----
+- SDK 工具、测试和 `examples/` 模板/示例代码（含示例自述文件）：[MIT](LICENSE)。可以据此开发、修改和分发自己的插件，保留许可声明。
+- 本 README、`SYNC.md` 和 `docs/` 文档：[CC BY 4.0](docs/LICENSE)，署名 Ghost Proxifier contributors，并标明改动。
+- 客户端及独立插件仓库的许可各自独立，本 SDK 的许可不改变它们。
 
 ## English
 
-The public SDK for the Ghost Proxifier plugin centre: the tools that pack, sign and verify a plugin, and the plugin specifications.
+Public SDK synchronized with Ghost Proxifier 1.3.0. It includes packaging/signing tools, protocol specifications and a working bundled template.
 
-- **Tools**: [`tools/plugin/gpkg.py`](tools/plugin/gpkg.py) (Python: pack / sign / verify) and [`tools/plugin/sign.ps1`](tools/plugin/sign.ps1) (PowerShell 7: sign one file without Python).
-- **Specifications**: [`docs/plugin-sdk/`](docs/plugin-sdk/README.md) — start at its [`README.md`](docs/plugin-sdk/README.md); the command-by-command walkthrough is [`publish-walkthrough.md`](docs/plugin-sdk/publish-walkthrough.md). The documents are written in Chinese.
-- **Reference plugin**: [`liliBestCoder/ghost-plugin-showcase`](https://github.com/liliBestCoder/ghost-plugin-showcase) — every v1 capability, one section each. Start your plugin from it.
-- **Official registry**: [`liliBestCoder/ghost-plugin-registry`](https://github.com/liliBestCoder/ghost-plugin-registry) — open an issue there to get listed.
+Install Python 3.9+ and Git on Windows, then run the three commands above. Enable **Settings → Plugin Settings → Developer Mode** and install the generated `.gpkg` from **Plugin Center → Installed → Install from local**. The minimal template has no UI or requested permissions; its running/stopped card states confirm the lifecycle.
 
-The release workflows of plugin and registry repositories fetch `tools/plugin/` with `SDK_REPO: liliBestCoder/ghost-plugin-sdk` and `SDK_REF: <the 40-character sha of a commit of this repository>` — a tool that signs your releases should not change under you, so it is pinned to a commit, not a branch.
+Start with the [walkthrough](docs/plugin-sdk/publish-walkthrough.md), [template](examples/plugin-template/), [API example](examples/flow-guard/) and [developer guide](docs/plugin-sdk/developer-guide.md). The detailed specifications are currently in Chinese.
 
-> ⚠️ **The specifications describe the Ghost Proxifier client, which lives in a private repository.** Paths such as `src/...`, `examples/...`, `docs/architecture/...`, `.agents/...`, `bin/...`, CTest test names, `tools/license/...` and `maintainer.md` are **references** into that private repository, not files in this one, and relative links to them do not resolve here. The rules themselves are as stated in these documents; the tools behave the same in both places.
+Legacy permissions remain supported. The standard groups require 1.2.2+, while `ghost.target.borrow.v1` and `ghost.secret_env.v1` require 1.3.0+. Pass the appropriate `--min-app-version` when packing.
 
-### Tool commands
+Store review is handled through the official developer QQ group **945138408**. Developers sign their release metadata; the maintainer signs the registry that pins developer public keys. Never submit private keys.
 
-```bash
-# Developer: make a key pair once (outside the repository; never commit dev-private.pem)
-python tools/plugin/gpkg.py keygen --out ~/ghost-keys/
-
-# Developer: pack, sign, self-check
-python tools/plugin/gpkg.py pack   --src ./my-plugin --out ./dist/ [--min-app-version 1.2.0]   # --out must be outside --src
-python tools/plugin/gpkg.py sign   --key ~/ghost-keys/dev-private.pem --dist ./dist/
-python tools/plugin/gpkg.py verify --dist ./dist/ --pubkey dev-public.b64
-
-# Registry maintainer: the two pre-publish checks (public root key only)
-python tools/plugin/gpkg.py check-registry --file registry.json [--strict]
-python tools/plugin/gpkg.py verify-sig --pubkey root-public.b64 --file registry.json [--sig registry.json.sig]
-
-# Without Python: sign one file with PowerShell 7 (raw bytes; same output shape as gpkg.py sign)
-pwsh -NoProfile -File tools/plugin/sign.ps1 -Key <private.pem> -File <path> [-Out <path.sig>] [-Force]
-pwsh -NoProfile -File tools/plugin/sign.ps1 -Key <private.pem> -PublicKey    # prints base64 of the X||Y public key
-```
-
-- `pack` and `check-registry` need only the Python standard library; `keygen` / `sign` / `verify` / `verify-sig` need `pip install cryptography` (Python 3.9+).
-- A plugin that declares `upstream.connect`: `pack` requires `--min-app-version 1.2.1` or later (else `min_app_version_too_low`), an `.exe` entry and `runtime.kind` `none` (else `entry_kind_unsupported`). Both are tool-side checks; see the end of [`spec-errors.md`](docs/plugin-sdk/spec-errors.md).
-- Exit codes: `0` ok; `1` a check failed, printed as `error: <reason code>: <why>` (codes in [`spec-errors.md`](docs/plugin-sdk/spec-errors.md)); `2` usage error or `cryptography` missing.
-- **These tools are a convenience, not the gate**: every rule is a Python mirror of the client's C++ one, so you find problems on your own machine first. Where the two disagree, the client is right.
-
-### License
-
-No licence has been chosen yet; all rights reserved. Contact the maintainer before reusing this code.
+Tools, tests and bundled examples are MIT licensed. This README, `SYNC.md` and `docs/` are CC BY 4.0, attributed to Ghost Proxifier contributors. Client and third-party plugin licenses remain separate.

@@ -91,7 +91,7 @@ store-only 意味着没有 zip bomb：压缩比恒为 1，所以没有压缩比�
 
 | 字段 | 约束 | 常量 / 正则 |
 |---|---|---|
-| `id` | `^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?){2,}$`，≤ **64** 字节，且**第一段不得是 Windows 设备名**（`con`、`prn`、`aux`、`nul`、`com0`–`com9`、`lpt0`–`lpt9`：`plugins\nul.x.y\` 打开的是 NUL 设备而不是一个目录） | `ghost_plugin::IsPluginId` |
+| `id` | `^a-z0-9（客户端内部实现参考）?(\.a-z0-9（客户端内部实现参考）?){2,}$`，≤ **64** 字节，且**第一段不得是 Windows 设备名**（`con`、`prn`、`aux`、`nul`、`com0`–`com9`、`lpt0`–`lpt9`：`plugins\nul.x.y\` 打开的是 NUL 设备而不是一个目录） | `ghost_plugin::IsPluginId` |
 | `version` | `^(0\|[1-9]\d{0,4})(\.(0\|[1-9]\d{0,4})){2}$`，每段 ≤ **65535**。**规范形式**：除单独一个 `0` 外不许前导零（`01.0.0` 拒绝——它与 `1.0.0` 值相等，却是另一个目录名、另一个身份） | `ghost_plugin::IsPluginVersion` |
 | `name.{zh,en}` | **1–64** 个码点 | `kMaxNameChars` |
 | `description.{zh,en}` | ≤ **240** 个码点 | `kMaxDescChars` |
@@ -203,3 +203,13 @@ store-only 意味着没有 zip bomb：压缩比恒为 1，所以没有压缩比�
 | `openLink` | 要用户激活，至多 **1 秒 1 个** |
 | 确认框「确认」按钮 | 内容就位后 **1000 ms** 内禁用 |
 | 取消后冷却 | 用户取消商店发起的确认框后 **2 秒**内忽略商店的改状态消息 |
+
+## 运行时用户审批
+
+| 项 | 值 | 常量 |
+|---|---|---|
+| 单插件同时挂起的用户审批 | **1** | `kMaxPluginApprovals` |
+| 所有插件同时挂起的用户审批 | **8** | `kMaxApprovals` |
+| 用户审批等待超时 | **30 秒** | `kApprovalTimeoutSec` |
+
+超出名额立即返回 `rate_limited`，不发布审批事件。拒绝、允许和超时均释放名额。前端依据 `expiresAt` 清理过期请求，也消费 `PluginApprovalClosed`；排队最多 8 条，并忽略重复审批 ID。

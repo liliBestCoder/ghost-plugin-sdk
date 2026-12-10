@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "id": "io.github.example.flow-guard",
+  "version": "0.1.0",
+  "name": {"zh": "流量巡检示例", "en": "Flow Guard Example"},
+  "description": {"zh": "演示握手、只读统计、日志、通知和优雅停止。", "en": "Demonstrates handshake, scoped statistics, logs, notifications and graceful shutdown."},
+  "author": {"name": "Ghost Proxifier contributors"},
+  "category": "dev",
+  "entry": "main.py",
+  "runtime": {"kind": "python", "minVersion": "3.9"},
+  "standalone": true,
+  "ui": {"embedded": false},
+  "permissions": ["ghost.stats.v1", "ghost.ui.v1", "ghost.log.v1"]
+}

@@ -7,6 +7,10 @@
 
 ---
 
+## 阅读范围与当前版本
+
+第 1～10 节主要描述早期细粒度权限及兼容接口。Ghost 1.2.2+ 另有标准权限组，1.3.0 新增目标借用和 secretEnv；新插件优先阅读 [开发者指南](developer-guide.md)。下面的兼容权限列表不是当前工具允许的全部权限。
+
 ## 1. 调用方式
 
 ```
@@ -47,7 +51,7 @@ Origin: http://127.0.0.1:23551
 
 > ⚠️ **`upstream.connect` 是唯一一个以用户身份在网络上行事的权限**，其余六个只是读 Ghost 知道的东西。插件拿不到节点凭据，但它经这条路建立的每一条连接都以**用户的代理身份**出现在目的地面前。启用确认框在这一条下面另加一行警告（`plugins.perm_warn.upstream.connect`：只授予你信任的插件）。
 
-**v1 就这七个**：最初的六个（PR ②–④），加上 PR ⑩ 的 `upstream.connect`。没有任何写配置、改目标、启动注入类权限。数据面抓包、限速、PAT 注入是 issue #12 的子项目 D，三个插件各自立项，各自论证要新增哪个权限位——那类权限能做的事比上面几个大一个量级，不该顺带加进来；`upstream.connect` 就是这样单独立项、单独论证的一个（设计 `docs/superpowers/specs/2026-09-29-port-forwarder-plugin-design.md` Part A）。
+上表列出兼容权限。标准 v1 权限还支持目标管理、节点管理、通知等能力；完整映射、审批与 owner 范围见 [开发者指南](developer-guide.md) §2～§3。
 
 ⚠️ **声明 `upstream.connect` 的插件，发布描述的 `minAppVersion` 必须 ≥ `1.2.1`。** 更老的 Ghost 不认识这个名字，按 [`spec-manifest.md`](spec-manifest.md) §2 整包拒绝（`unknown_permission`）——用户看到的是一个费解的码，而不是「请升级」。`gpkg.py pack` 对更低的 `--min-app-version` 以工具码 `min_app_version_too_low` 拒绝打包（默认值 `1.2.0` 也会被拒，要显式传 `--min-app-version 1.2.1`）。
 
@@ -103,11 +107,24 @@ GET /config
 
 ⚠️ 这是与界面自己拿到的 `/config` **不同的响应**。同一条路由，按身份走两条路径：会话 token 拿原文，插件 token 拿脱敏版。
 
-**只有这一条规则，不再另加。** `RedactConfigForExport` 就是排障包导出 `config.json` 时用的那一个函数；给插件另写一份「插件专用脱敏」等于多一张要与它保持同步的名单。其余字段里没有秘密：`udpRelay` 记录不含地址，`dns.doh` 的 URL 校验本来就拒绝 userinfo（`user:pass@`），`settings.*` 是界面偏好。
+**只有这一条规则，不再另加。** `RedactConfigForExport` 就是排障包导出 `config.json` 时用的那一个函数；给插件另写一份「插件专用脱敏」等于多一张要与它保持同步的名单。其余字段里没有秘密：`udpRelay` 记录不含地址，`dns.doh` 的 URL 校验本来就拒绝 userinfo（`user:pass@`），`settings.*` 主要是界面偏好，另有少数用户自己填的运行参数，例如 `settings.probeUrl`（节点检测地址，可能是内网主机名）。
 
 ⚠️ **这条路由里没有目标进程的环境变量。** `config.json` 只有 `dns` / `settings` / `stunServers` / `upstream` 四个顶层键；被管目标（及其 `env`，可能含 `GHOST_PROXY_USER`/`PASS`）在 **`targets.json`**，不经这条路由，也没有任何权限能读它。`diag_redact` 里处理 env 的 `RedactTargetsForExport` 是给排障包用的，与这里无关——**别照着它写一条 env 脱敏规则，那一行在这条路由上永远不会触发**。
 
 **但 `stats.processes`（`stats.read`）的每个 group 带着那个目标的 `env`**（界面用它显示与编辑）。对插件，这个键被**整个删掉**，不是逐键脱敏：环境变量里既可能有 `GHOST_PROXY_USER/PASS`，也是用户为自己的程序随手写的自由文本。`path`、`alias`、`name` 与子进程行保留——「哪个程序在用多少流量」要的就是它们（产品裁定的默认值）。
+
+**`node.latencies`（`stats.read`，`GET /latencies`）的答复形状。** `GET /latencies` 的 `nodes` 是以节点 id 为键的对象。每个节点除 `latency` / `success` / `attempts` 外还有：
+
+| 键 | 含义 |
+|---|---|
+| `outcome` | 上一次检测的结论：`pending`、`ok`、`addr_invalid`、`tcp_refused`、`tcp_timeout`、`proxy_auth_failed`、`proxy_handshake_failed`、`proxy_refused_target`、`http_status`、`bad_response`、`probe_timeout`、`probe_url_invalid`。将来可能新增取值，未知值按「失败」处理 |
+| `httpStatus` | 检测收到的 HTTP 状态码；没有收到状态行时**没有这个键** |
+| `auto` | 这个节点是否在后台定时检测之列。为 `false` 时上面的结果来自这个节点上一次被测的时候——一次手动检测、一次由保存触发的强制检测，或它还是激活节点、还开着后台自动检测的时候——可能很旧 |
+| `testedAt` | 上一次检测的时刻（unix 秒），`0` 表示从未检测 |
+
+顶层另有 `forced_served`：已被服务的最大「强制检测」序号，只增不减。强制检测由界面里的「检测全部延迟」/「立即检测」发起（每次请求领到一个递增的序号），也会由改变了检测目标、节点或激活节点的保存发起；一轮强制检测只服务**开始于请求之后**、并在同一检测目标上跑完的请求。这是界面等待自己那次检测跑完用的，插件无需依赖它（插件不能发起强制检测）。
+
+`latency >= 0` 当且仅当 `outcome` 为 `ok`。`stats.read` 的答复里没有用户配置的检测地址：会话身份的 `/latencies` 有顶层 `probe`，插件的没有。检测地址属于配置——持 `config.read` 的插件可以在 `/config` 的 `settings.probeUrl` 读到它，与上游节点地址、DoH 地址同样对待。
 
 ## 5. `log.write` —— 写日志
 
@@ -157,7 +174,7 @@ GET /api/plugins/icon?id=<你自己的 id>
 
 存在这条路由是因为 `<img src>` 带不了请求头，而把插件图标做成免 token 的静态资源，正是这个仓库在壁纸库上踩过的坑。插件页用 `ghostFetch(...).blob()` + `URL.createObjectURL` 取图。
 
-## 7. 你**拿不到**什么
+## 7. 仅持上述兼容权限时的能力边界
 
 写清楚以免浪费时间去试：
 
@@ -268,7 +285,7 @@ if (s != INVALID_SOCKET && !SetHandleInformation((HANDLE)s, HANDLE_FLAG_INHERIT,
 
 ### 10.4 UDP
 
-`proto:"udp"` 只在 SOCKS5 节点上、且该节点的 UDP 中继此刻**开启 + 已验证 + 健康**、`udpRelay` 能力位开着时可用——与 Ghost 给被管目标开 UDP 的是**同一个闸门**（[`../architecture/udp-relay.md`](../architecture/udp-relay.md)），`upstream.list` 的 `udp` 就是它；否则 `upstream_udp_unavailable`。
+`proto:"udp"` 只在 SOCKS5 节点上、且该节点的 UDP 中继此刻**开启 + 已验证 + 健康**、`udpRelay` 能力位开着时可用——与 Ghost 给被管目标开 UDP 的是**同一个闸门**（`../architecture/udp-relay.md`（客户端内部实现参考）），`upstream.list` 的 `udp` 就是它；否则 `upstream_udp_unavailable`。
 
 Ghost 自己做 UDP ASSOCIATE 并**中继**：控制连接与到节点中继的 socket 都留在 Ghost 里，你拿到的是一对**已互相 connect 的回环 UDP socket** 中的一端。
 
@@ -293,5 +310,10 @@ Ghost 自己做 UDP ASSOCIATE 并**中继**：控制连接与到节点中继的 
 - **每一次 `list` 与 `tunnel` 都花一次 §1 的调用预算**（每秒 20、突发 100）——它就是一个插件能让 Ghost 经用户节点开连接的频率上限。另有在途与中继上限（[`spec-limits.md`](spec-limits.md) §7.2）：同时在建的隧道每插件 8、全局 32；同时存在的 UDP 中继每插件 32、全局 128；超出答 `tunnel_limit`。
 - 日志（Control 平面，`tag="Tunnel"`）：每次运行对每个（插件、节点、协议）的**第一次成功**记一条 Info——谁在用用户的代理身份；上游类失败（`upstream_unreachable`/`timeout`/`auth_failed`/`refused`）、节点结束 UDP association、中继到节点的那个 socket 出错，按（插件、节点、码）每 60 秒至多一条 Warn，带它代表的次数；因不再被允许而拆掉的中继记 Info。**从不记凭据，从不记目的地**；请求校验类的拒绝不记。
 - ⚠️ **「API 不交出凭据」不是安全边界。** 节点凭据以明文存在 `%LOCALAPPDATA%\GhostProxifier\config.json`，同用户的任何进程——包括你的插件——本来就能读它。这条设计的意义是让**诚实的**插件不必碰凭据、不必写代理协议代码，并让用户知道哪个插件在用他的代理身份（审计行），而不是挡住一个恶意插件。授予 `upstream.connect` 之前，用户要信任这个插件。
-- 被偷走的插件 token（[`../architecture/plugin-center.md`](../architecture/plugin-center.md) §7.11）能以你的身份开隧道，但 socket 只会被复制进**你的**进程（映像核对），不会进偷 token 的那个进程。映像核对从 Ghost 的数据根**按句柄逐级**打开 `plugins\<id>\<version>\<entry>`，不跟随任何 junction / 符号链接（这棵树同用户可写），再与目标进程映像比对文件身份——在 `<version>` 上种一个挂载点，换不来一个「对得上」的映像。
+- 被偷走的插件 token（`../architecture/plugin-center.md`（客户端内部实现参考） §7.11）能以你的身份开隧道，但 socket 只会被复制进**你的**进程（映像核对），不会进偷 token 的那个进程。映像核对从 Ghost 的数据根**按句柄逐级**打开 `plugins\<id>\<version>\<entry>`，不跟随任何 junction / 符号链接（这棵树同用户可写），再与目标进程映像比对文件身份——在 `<version>` 上种一个挂载点，换不来一个「对得上」的映像。
 - **重启窗口（已知边界）**：Ghost 拿到「你的进程」与建好隧道之间，你的插件若恰好被重启，TCP socket 会被交给**新**实例（同一个插件、同一个映像，核对照样通过）；新实例没有请求它，这一个句柄会留在新实例里直到它退出。UDP 中继不受此限：它的「仍被允许」判定比对的是请求时那个 token，重启即换 token，中继在一个检查周期内被拆掉。
+
+
+## Target 借用扩展
+
+新增 `ghost.target.borrow.v1`，借用和归还使用独立权限；修改、启停继续使用 v1 接口，附带 `leaseId`。不传 `leaseId` 时原 owner 和权限行为不变。完整协议、允许字段和恢复规则见 [Target 借用](spec-target-borrowing.md)。

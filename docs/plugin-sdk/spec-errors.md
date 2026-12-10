@@ -140,7 +140,7 @@
 | `plugin_local_override` | （PR ⑦）注册表路径的安装（`plugin.install`、商店、升级）遇到一条来源不是 `registry` 的 `ok` 记录：本地安装的版本覆盖了这个 id，直到它被卸载。在任何网络请求之前拒，提交时的编辑内部再判一次。商店页收到的是 `verify_failed` |
 | `internal_error` | 本程序的 bug：调用方给信任判定的输入与它声明的阶段不符（`trust_chain.h` 的 `TrustStage`），或某个端口抛了异常。**拒绝，不跳过**——「没人算哈希就跳过哈希检查」正是它防的那种错误。记 Error 级 |
 
-开发者工具 `tools/plugin/gpkg.py` 另有四个**只在工具里出现**的码，宿主从不返回：`secret_in_package`（源目录里有 `*.pem` / `*.key` 或含 `PRIVATE KEY` 的文件）、`out_inside_src`（输出目录在源目录里），以及 PR ⑩ 的两个（`pack` 的 `check_tool_rules`，`validate_manifest` 仍是 C++ `ParseManifest` 的逐行镜像、不判它们）：`min_app_version_too_low`（清单声明的某个权限比 `--min-app-version` 更新——`upstream.connect` 要 `1.2.1` 起，表 `PERMISSION_MIN_APP`；更老的 Ghost 会以 `unknown_permission` 整包拒绝，这个码让开发者在打包时就知道，而不是让用户在安装时收到一个费解的码）与 `entry_kind_unsupported`（声明了 `upstream.connect`，而 `entry` 不是 `.exe` 或 `runtime.kind` 不是 `none`：客户端接受这样的清单，但隧道永远答 `tunnel_unsupported`，见 §9）。注册表仓库发布前的两道检查（PR ⑥）答的则是**客户端同名的码**，好让维护者在发布前看到用户会看到的那一个：`gpkg.py check-registry` 失败即 `registry_malformed`（`plugin_docs.h` `ParseRegistry` 的镜像，另加客户端下载上限 `kMaxRegistryBytes`）；`gpkg.py verify-sig` 对名为 `registry.json` 的文件失败即 `registry_bad_sig`，对其余文件即 `release_bad_sig`（验原始字节，`.sig` 同样受 `kMaxSigBytes` 约束）。`--pubkey` 读不出一把公钥（含空文件——注册表模板的 `root-public.b64` 在维护者填入之前刻意是空的）是用法错误 `bad_public_key`，退出码 2。`check-registry --strict`（注册表工作流用它）另有一个只在工具里出现的码 `placeholder_dev_key`：某条的 `devKey` 是 64 个零字节——注册表模板的占位。客户端**接受**这样的注册表（那是一把语法合法、永远验不过任何签名的钥匙），所以它不是 `registry_malformed`，也不在不带 `--strict` 的镜像里。
+开发者工具 `tools/plugin/gpkg.py` 另有四个**只在工具里出现**的码，宿主从不返回：`secret_in_package`（源目录里有 `*.key`，或有内容含 `PRIVATE KEY` 的非可执行文件、非动态库文件）、`out_inside_src`（输出目录在源目录里），以及 PR ⑩ 的两个（`pack` 的 `check_tool_rules`，`validate_manifest` 仍是 C++ `ParseManifest` 的逐行镜像、不判它们）：`min_app_version_too_low`（清单声明的某个权限比 `--min-app-version` 更新——`upstream.connect` 要 `1.2.1` 起，表 `PERMISSION_MIN_APP`；更老的 Ghost 会以 `unknown_permission` 整包拒绝，这个码让开发者在打包时就知道，而不是让用户在安装时收到一个费解的码）与 `entry_kind_unsupported`（声明了 `upstream.connect`，而 `entry` 不是 `.exe` 或 `runtime.kind` 不是 `none`：客户端接受这样的清单，但隧道永远答 `tunnel_unsupported`，见 §9）。注册表仓库发布前的两道检查（PR ⑥）答的则是**客户端同名的码**，好让维护者在发布前看到用户会看到的那一个：`gpkg.py check-registry` 失败即 `registry_malformed`（`plugin_docs.h` `ParseRegistry` 的镜像，另加客户端下载上限 `kMaxRegistryBytes`）；`gpkg.py verify-sig` 对名为 `registry.json` 的文件失败即 `registry_bad_sig`，对其余文件即 `release_bad_sig`（验原始字节，`.sig` 同样受 `kMaxSigBytes` 约束）。`--pubkey` 读不出一把公钥（含空文件——注册表模板的 `root-public.b64` 在维护者填入之前刻意是空的）是用法错误 `bad_public_key`，退出码 2。`check-registry --strict`（注册表工作流用它）另有一个只在工具里出现的码 `placeholder_dev_key`：某条的 `devKey` 是 64 个零字节——注册表模板的占位。客户端**接受**这样的注册表（那是一把语法合法、永远验不过任何签名的钥匙），所以它不是 `registry_malformed`，也不在不带 `--strict` 的镜像里。
 
 ## 9. 上游隧道（PR ⑩，已落地）
 
@@ -194,3 +194,17 @@
 折叠在 `store-bridge.js` 的 `coarseError`，`suite_store_bridge.js` 对本表每一个码逐个断言。
 
 理由与 §7 那条一样，只是适用面更广：`package_hash_mismatch` / `release_bad_sig` / `registry_rollback` 比 `bad_origin` 精确得多，把它们回给一个明确标注「不信任」的页面，等于告诉它信任链断在第几环。商店页需要的只是「失败了，把按钮还原」，以及区分「该让用户检查网络」还是「该报告问题」。
+
+## Target 与运行时用户审批
+
+以下为命令结果中的 `status: "error"` / `error`（沿用命令错误的 JSON 响应约定）：
+
+| 原因码 | 含义 |
+|---|---|
+| `permission_denied` | 插件已禁用/被撤销、缺少当前 Target/egress 权限，或目标节点未获授权。 |
+| `upstream_not_found` | 显式节点 ID 不存在，或请求的激活节点不存在；不会按显示名称或其他激活节点回退。 |
+| `upstream_invalid` | 节点存在但配置不可用。 |
+| `target_changed` | 用户审批期间 Target 或节点配置变更；此次启动取消，应重新提交请求。 |
+| `approval_timeout` | 用户审批超时。 |
+| `user_denied` | 用户拒绝审批。 |
+| `rate_limited` | 用户审批的每插件/全局同时挂起名额已满；不新增审批弹窗。调用闸门自身的 HTTP 429 约定保持不变。 |

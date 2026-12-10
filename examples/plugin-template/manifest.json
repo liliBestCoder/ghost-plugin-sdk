@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "id": "com.example.my-plugin",
+  "version": "0.1.0",
+  "name": {
+    "zh": "我的插件",
+    "en": "My plugin"
+  },
+  "description": {
+    "zh": "从 Ghost Proxifier 插件模板生成。",
+    "en": "Made from the Ghost Proxifier plugin template."
+  },
+  "author": {
+    "name": "Your name"
+  },
+  "category": "other",
+  "entry": "main.py",
+  "args": [],
+  "runtime": {
+    "kind": "python",
+    "minVersion": "3.9"
+  },
+  "standalone": true,
+  "permissions": []
+}

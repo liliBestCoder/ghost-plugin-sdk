@@ -74,12 +74,29 @@ MAX_SEQ = 2 ** 63 - 1                   # LLONG_MAX
 PERMISSIONS = frozenset({
     "events.read.control", "events.read.data", "stats.read",
     "config.read", "log.write", "plugin.assets", "upstream.connect",
+    "ghost.egress", "ghost.api.v1",
+    "ghost.target.v1", "ghost.target.borrow.v1", "ghost.secret_env.v1", "ghost.upstream.v1", "ghost.egress.v1",
+    "ghost.stats.v1", "ghost.events.v1", "ghost.ui.v1",
+    "ghost.log.v1",
 })
 # The first Ghost release that grants a permission. `pack` refuses a
 # --min-app-version below it: an older Ghost refuses the manifest outright
 # (unknown_permission), so a release claiming it runs there is a lie a user
 # finds out about at install time. TOOL-ONLY -- the host never reads this.
-PERMISSION_MIN_APP = {"upstream.connect": "1.2.1"}
+PERMISSION_MIN_APP = {
+    "upstream.connect": "1.2.1",
+    "ghost.egress": "1.2.2",
+    "ghost.api.v1": "1.2.2",
+    "ghost.target.v1": "1.2.2",
+    "ghost.target.borrow.v1": "1.3.0",
+    "ghost.secret_env.v1": "1.3.0",
+    "ghost.upstream.v1": "1.2.2",
+    "ghost.egress.v1": "1.2.2",
+    "ghost.stats.v1": "1.2.2",
+    "ghost.events.v1": "1.2.2",
+    "ghost.ui.v1": "1.2.2",
+    "ghost.log.v1": "1.2.2",
+}
 # Permissions the broker serves only to a native .exe entry with runtime kind
 # "none": for upstream.connect the host bridge's tunnel-target lookup refuses
 # every other combination (tunnel_unsupported) before it duplicates the
@@ -101,7 +118,7 @@ VCS_DIRS = frozenset({".git", ".hg", ".svn"})
 # plugin, and shipping it to every user who installs the plugin says nothing
 # they need. A .github deeper down is the plugin's own business.
 ROOT_SKIP_DIRS = frozenset({".github"})
-SECRET_EXTENSIONS = (".pem", ".key")
+SECRET_EXTENSIONS = (".key",)
 
 RELEASE_FILE = "ghost-plugin.json"
 REGISTRY_FILE = "registry.json"
@@ -817,10 +834,10 @@ def _collect_files(src):
     """Package-relative '/'-separated names of every file under src, manifest
     first. VCS directories (.git, .hg, .svn) are skipped, and .github at the
     root (CI configuration, not the plugin). Refused: links and
-    junctions (the host refuses to extract them), and anything that looks like
-    a private key -- a *.pem / *.key file, or a file whose bytes contain
-    "PRIVATE KEY" -- because a package is published to everyone, and keygen's
-    output is one careless copy away from a plugin's source tree."""
+    junctions (the host refuses to extract them) and *.key files. Files
+    outside the executable and library extensions are scanned for "PRIVATE KEY".
+    Bundled binaries such as OpenSSL can contain this string as a marker.
+    Public PEM certificates are allowed."""
     # Every name is judged BEFORE its path is stat'ed, opened or made absolute.
     # Before Windows 11 24H2, "...\nul.txt" (a device name plus an extension,
     # as the last component) is the NUL DEVICE, not the file os.walk listed:
@@ -852,9 +869,10 @@ def _collect_files(src):
                 raise GpkgError("zip_unsafe_path", "%s is a link" % full)
             if f.lower().endswith(SECRET_EXTENSIONS):
                 raise GpkgError("secret_in_package", "%s looks like a key file; move it out of --src" % rel)
-            with open(full, "rb") as fh:
-                if b"PRIVATE KEY" in fh.read():
-                    raise GpkgError("secret_in_package", "%s contains a private key; move it out of --src" % rel)
+            if not f.lower().endswith((".dll", ".exe", ".pyd", ".so", ".dylib")):
+                with open(full, "rb") as fh:
+                    if b"PRIVATE KEY" in fh.read():
+                        raise GpkgError("secret_in_package", "%s contains a private key; move it out of --src" % rel)
             names.append(rel)
     names.sort(key=lambda n: (n != "manifest.json", n))
     return names

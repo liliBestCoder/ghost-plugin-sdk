@@ -230,7 +230,7 @@ iframe 加载失败（超时见 `spec-limits.md` §3，或 `onerror`）→ 壳�
 
 ## 10. 商店页的参考实现（PR ⑥）
 
-[`examples/store-static/v1/`](../../examples/store-static/) 是这份协议**商店一侧**的最小实现，将来原样部署到 `https://store.ghostproxifier.com/v1/`（托管要求在它的 README 与 `maintainer.md` §5（私有，不在本仓库））。它不是商店设计——没有框架、没有图片、没有账号——而是一份照着写不会写错的样板：
+`examples/store-static/v1/`（客户端内部实现参考） 是这份协议**商店一侧**的最小实现，将来原样部署到 `https://store.ghostproxifier.com/v1/`（托管要求在它的 README 与 `maintainer.md`（客户端内部实现参考） §5）。它不是商店设计——没有框架、没有图片、没有账号——而是一份照着写不会写错的样板：
 
 - `store.js` 暴露 `window.ghostStorePage`。`build` 是九个**纯**构造器（`ready`/`install`/`upgrade`/`uninstall`/`enable`/`disable`/`open`/`openLink`/`resize`），每条消息是信封加**至多**一个 `id`、`url` 或 `height`——**没有 `version`**（§1）；`catalog.json` 里的 `version` 只用来画「可升级」按钮。
 - 出站只有 `post()` 一处：`window.parent.postMessage(msg, SHELL_ORIGIN)`，`SHELL_ORIGIN` 固定为 `http://127.0.0.1:23551`，绝不 `'*'`。
